@@ -74,9 +74,16 @@ static ssize_t write_hids_raw_hid_report(struct bt_conn *conn, const struct bt_g
     }
 
     uint8_t *data = (uint8_t *)buf;
-    LOG_INF("BT - Received Raw HID report of length %i", len);
-    LOG_HEXDUMP_DBG(data, len, "BT - Received Raw HID report");
-    raise_raw_hid_received_event((struct raw_hid_received_event){.data = data, .length = len});
+    uint16_t length = len;
+    // BlueZ writes the report ID that Linux's hidraw starts each output report
+    // with, 0 for this unnumbered report, along with the report
+    if (length == CONFIG_RAW_HID_REPORT_SIZE + 1 && data[0] == 0) {
+        data++;
+        length--;
+    }
+    LOG_INF("BT - Received Raw HID report of length %i", length);
+    LOG_HEXDUMP_DBG(data, length, "BT - Received Raw HID report");
+    raise_raw_hid_received_event((struct raw_hid_received_event){.data = data, .length = length});
 
     return len;
 }
