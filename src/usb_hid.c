@@ -1,6 +1,8 @@
 #include <raw_hid/raw_hid.h>
 #include <raw_hid/events.h>
 
+#include "destination.h"
+
 #include <zmk/usb.h>
 
 #include <zephyr/logging/log.h>
@@ -35,7 +37,8 @@ static int set_report_cb(const struct device *dev, struct usb_setup_packet *setu
 
     LOG_INF("USB - Received Raw HID report of length %i", *len);
     LOG_HEXDUMP_DBG(*data, *len, "USB - Received Raw HID report");
-    raise_raw_hid_received_event((struct raw_hid_received_event){.data = *data, .length = *len});
+    raise_raw_hid_received_event((struct raw_hid_received_event){
+        .data = *data, .length = *len, .source = {.transport = ZMK_TRANSPORT_USB}});
 
     return 0;
 }
@@ -71,7 +74,7 @@ static void send_report(const uint8_t *data, uint8_t len) {
 
 static int raw_hid_sent_event_listener(const zmk_event_t *eh) {
     struct raw_hid_sent_event *event = as_raw_hid_sent_event(eh);
-    if (event) {
+    if (event && raw_hid_destination(event).transport == ZMK_TRANSPORT_USB) {
         send_report(event->data, event->length);
     }
 

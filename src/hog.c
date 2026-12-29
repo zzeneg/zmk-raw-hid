@@ -1,6 +1,8 @@
 #include <raw_hid/raw_hid.h>
 #include <raw_hid/events.h>
 
+#include "destination.h"
+
 #include <zmk/ble.h>
 
 #include <zephyr/bluetooth/gatt.h>
@@ -76,7 +78,11 @@ static ssize_t write_hids_raw_hid_report(struct bt_conn *conn, const struct bt_g
     uint8_t *data = (uint8_t *)buf;
     LOG_INF("BT - Received Raw HID report of length %i", len);
     LOG_HEXDUMP_DBG(data, len, "BT - Received Raw HID report");
-    raise_raw_hid_received_event((struct raw_hid_received_event){.data = data, .length = len});
+    raise_raw_hid_received_event((struct raw_hid_received_event){
+        .data = data,
+        .length = len,
+        .source = {.transport = ZMK_TRANSPORT_BLE,
+                   .ble = {.profile_index = zmk_ble_profile_index(bt_conn_get_dst(conn))}}});
 
     return len;
 }
@@ -122,10 +128,11 @@ BT_GATT_SERVICE_DEFINE(
     BT_GATT_CHARACTERISTIC(BT_UUID_HIDS_CTRL_POINT, BT_GATT_CHRC_WRITE_WITHOUT_RESP,
                            BT_GATT_PERM_WRITE, NULL, write_ctrl_point, &ctrl_point));
 
-static void send_report(const uint8_t *data, uint8_t len) {
-    struct bt_conn *conn = zmk_ble_active_profile_conn();
+static void send_report(int profile, const uint8_t *data, uint8_t len) {
+    struct bt_conn *conn =
+        bt_conn_lookup_addr_le(BT_ID_DEFAULT, zmk_ble_profile_address(profile));
     if (conn == NULL) {
-        LOG_ERR("Not connected to active profile");
+        LOG_WRN("Not connected to profile %d", profile);
         return;
     }
 
@@ -153,7 +160,10 @@ static void send_report(const uint8_t *data, uint8_t len) {
 static int raw_hid_sent_event_listener(const zmk_event_t *eh) {
     struct raw_hid_sent_event *event = as_raw_hid_sent_event(eh);
     if (event) {
-        send_report(event->data, event->length);
+        struct zmk_endpoint_instance destination = raw_hid_destination(event);
+        if (destination.transport == ZMK_TRANSPORT_BLE) {
+            send_report(destination.ble.profile_index, event->data, event->length);
+        }
     }
 
     return ZMK_EV_EVENT_BUBBLE;
