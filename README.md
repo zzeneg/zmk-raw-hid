@@ -63,6 +63,21 @@ ZMK_LISTENER(process_raw_hid_event, raw_hid_received_event_listener);
 ZMK_SUBSCRIPTION(process_raw_hid_event, raw_hid_received_event);
 ```
 
+`event->source` is the endpoint (USB or a Bluetooth profile) that the report came from.
+
+Raise `raw_hid_sent_event` to send a report. It goes to the endpoint that ZMK currently sends key reports to:
+
+```c
+raise_raw_hid_sent_event((struct raw_hid_sent_event){.data = data, .length = sizeof(data)});
+```
+
+Set `destination` to send it to another endpoint, for example to answer the host that sent a request:
+
+```c
+raise_raw_hid_sent_event((struct raw_hid_sent_event){
+    .data = data, .length = sizeof(data), .destination = &event->source});
+```
+
 ## Configuration
 
 | Name                         | Description                       | Default |
